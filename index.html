@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>方块猎人：黄昏要塞 | Voxel Frontier</title>
+<style>
+  html,body{margin:0;padding:0;overflow:hidden;width:100%;height:100%;background:#2b2418;font-family:"PingFang SC","Microsoft YaHei",-apple-system,sans-serif;}
+  canvas{display:block;}
+  * {box-sizing:border-box;}
+
+  #vignette{position:fixed;inset:0;pointer-events:none;z-index:10;
+    background:radial-gradient(circle at 50% 55%, transparent 45%, rgba(20,12,6,0.55) 100%);}
+
+  #crosshair{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:18px;height:18px;pointer-events:none;z-index:21;}
+  #crosshair::before,#crosshair::after{content:"";position:absolute;background:rgba(255,236,200,.92);box-shadow:0 0 4px rgba(0,0,0,.6);}
+  #crosshair::before{left:50%;top:2px;width:2px;height:6px;transform:translateX(-1px);}
+  #crosshair::after{top:50%;left:2px;height:2px;width:6px;transform:translateY(-1px);}
+  #crosshair .cb{position:absolute;width:2px;height:6px;background:rgba(255,236,200,.92);}
+  #crosshair .c1{left:50%;bottom:2px;transform:translateX(-1px);}
+  #crosshair .c2{top:50%;right:2px;width:6px;height:2px;transform:translateY(-1px);}
+
+  #hitMarker{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%) scale(1);width:26px;height:26px;
+    pointer-events:none;z-index:22;opacity:0;transition:opacity .15s, transform .15s;}
+  #hitMarker::before,#hitMarker::after{content:"";position:absolute;top:50%;left:50%;width:22px;height:3px;background:#ffd76b;box-shadow:0 0 6px #ffb347;}
+  #hitMarker::before{transform:translate(-50%,-50%) rotate(45deg);}
+  #hitMarker::after{transform:translate(-50%,-50%) rotate(-45deg);}
+
+  #hud{position:fixed;top:16px;left:16px;z-index:20;color:#f4e9d8;user-select:none;width:250px;}
+  .panel{background:linear-gradient(180deg, rgba(30,22,14,.68), rgba(20,14,8,.55));border:1px solid rgba(255,215,150,.25);
+    border-radius:8px;padding:10px 12px;backdrop-filter:blur(3px);}
+  .barRow{margin-bottom:8px;}
+  .barLabel{font-size:11px;letter-spacing:1px;color:#e3c98f;margin-bottom:3px;display:flex;justify-content:space-between;}
+  .barWrap{width:100%;height:14px;background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.12);border-radius:3px;overflow:hidden;position:relative;}
+  #healthBar{height:100%;width:100%;background:linear-gradient(90deg,#c8391f,#ff8a3b);transition:width .15s;}
+  #ammoBar{height:100%;width:100%;background:linear-gradient(90deg,#c98a2b,#ffd76b);transition:width .1s;}
+  #reloadTag{font-size:10px;color:#ffd76b;margin-top:2px;letter-spacing:2px;opacity:0;transition:opacity .2s;}
+
+  #score{position:fixed;top:16px;right:16px;z-index:20;color:#ffd76b;font-size:22px;font-weight:bold;user-select:none;text-align:right;text-shadow:0 2px 6px rgba(0,0,0,.6);}
+  #waveTag{position:fixed;top:48px;right:16px;z-index:20;color:#e3c98f;font-size:12px;user-select:none;text-align:right;letter-spacing:1px;}
+
+  #waveBanner{position:fixed;top:24%;left:50%;transform:translate(-50%,-16px);font-size:32px;font-weight:bold;color:#ffd76b;
+    text-shadow:0 3px 14px rgba(0,0,0,.7);letter-spacing:6px;opacity:0;transition:opacity .5s, transform .5s;z-index:23;pointer-events:none;text-align:center;}
+  #waveBanner.show{opacity:1;transform:translate(-50%,0);}
+  #waveBanner span{display:block;font-size:13px;letter-spacing:3px;color:#f4e9d8;margin-top:4px;font-weight:normal;}
+
+  #hotbar{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);display:flex;gap:8px;z-index:20;user-select:none;}
+  .slot{width:56px;height:56px;background:rgba(24,18,12,.6);border:1px solid rgba(255,215,150,.22);border-radius:6px;
+    display:flex;align-items:center;justify-content:center;flex-direction:column;color:rgba(244,233,216,.75);font-size:10px;position:relative;transition:all .15s;}
+  .slot.active{border-color:#ffd76b;box-shadow:0 0 12px rgba(255,215,110,.4);background:rgba(50,36,18,.75);color:#fff;}
+  .swatch{width:24px;height:24px;border-radius:3px;margin-bottom:3px;border:1px solid rgba(0,0,0,.45);}
+  .key{position:absolute;top:3px;left:5px;font-size:9px;opacity:.55;}
+
+  #minimap{position:fixed;bottom:18px;left:18px;width:130px;height:130px;border-radius:50%;border:2px solid rgba(255,215,150,.35);
+    box-shadow:0 4px 14px rgba(0,0,0,.4);z-index:20;background:rgba(15,10,6,.5);}
+
+  #floatingText{position:fixed;inset:0;pointer-events:none;z-index:24;overflow:hidden;}
+  .floatText{position:absolute;transform:translate(-50%,0);opacity:1;transition:transform .8s ease-out, opacity .8s ease-out;
+    font-weight:bold;font-size:15px;text-shadow:0 1px 4px rgba(0,0,0,.7);pointer-events:none;white-space:nowrap;}
+
+  #blocker,#gameover{position:fixed;inset:0;background:rgba(12,9,6,.86);backdrop-filter:blur(10px);
+    display:flex;align-items:center;justify-content:center;z-index:50;color:#f4e9d8;flex-direction:column;text-align:center;}
+  #blocker h1{font-size:38px;margin:0 0 6px;letter-spacing:4px;color:#ffd76b;text-shadow:0 3px 16px rgba(255,180,80,.35);}
+  #blocker h2{font-size:13px;font-weight:normal;letter-spacing:5px;color:#c9a86a;margin:0 0 22px;}
+  #blocker p{font-size:14px;line-height:2;color:#d8c7a8;max-width:480px;margin:3px 0;}
+  #blocker p b{color:#ffd76b;}
+  .startBtn{margin-top:26px;padding:14px 42px;background:linear-gradient(180deg,#ffd76b,#e3a83b);color:#2b1d0a;border:none;
+    border-radius:6px;font-size:15px;font-weight:bold;cursor:pointer;letter-spacing:3px;box-shadow:0 6px 18px rgba(0,0,0,.4);transition:transform .15s;}
+  .startBtn:hover{transform:translateY(-2px);}
+
+  #gameover{background:rgba(20,6,6,.9);display:none;}
+  #gameover h1{font-size:44px;color:#ff5b3b;letter-spacing:4px;text-shadow:0 3px 16px rgba(255,60,20,.4);margin-bottom:10px;}
+  #finalScore{font-size:18px;color:#e3c98f;letter-spacing:1px;}
+  .restartBtn{margin-top:22px;padding:13px 40px;background:linear-gradient(180deg,#ff6b4a,#c9391f);color:#fff;border:none;
+    border-radius:6px;font-size:15px;font-weight:bold;cursor:pointer;letter-spacing:2px;box-shadow:0 6px 18px rgba(0,0,0,.4);}
+
+  #hitFlash{position:fixed;inset:0;background:rgba(230,40,20,.28);z-index:15;pointer-events:none;opacity:0;transition:opacity .3s;}
+
+  #tip{position:fixed;bottom:8px;right:14px;z-index:20;color:rgba(244,233,216,.45);font-size:11px;letter-spacing:1px;user-select:none;}
+</style>
+</head>
+<body>
+
+<div id="vignette"></div>
+<div id="hitFlash"></div>
+<div id="crosshair"><span class="cb c1"></span><span class="cb c2"></span></div>
+<div id="hitMarker"></div>
+<div id="floatingText"></div>
+
+<div id="hud">
+  <div class="panel">
+    <div class="barRow">
+      <div class="barLabel"><span>生命值</span><span id="healthNum">100</span></div>
+      <div class="barWrap"><div id="healthBar"></div></div>
+    </div>
+    <div class="barRow" style="margin-bottom:0;">
+      <div class="barLabel"><span>弹药</span><span id="ammoNum">24 / 24</span></div>
+      <div class="barWrap"><div id="ammoBar"></div></div>
+      <div id="reloadTag">正在装填…</div>
+    </div>
+  </div>
+</div>
+<div id="score">击杀 0</div>
+<div id="waveTag">第 1 波 · 敌人 0</div>
+<div id="waveBanner"></div>
+
+<canvas id="minimap" width="130" height="130"></canvas>
+
+<div id="hotbar">
+  <div class="slot active" data-slot="1"><span class="key">1</span><div class="swatch" style="background:#5fae3c"></div>草方块</div>
+  <div class="slot" data-slot="2"><span class="key">2</span><div class="swatch" style="background:#8a5a34"></div>泥土</div>
+  <div class="slot" data-slot="3"><span class="key">3</span><div class="swatch" style="background:#8a8a8a"></div>石头</div>
+  <div class="slot" data-slot="4"><span class="key">4</span><div class="swatch" style="background:#a9773f"></div>木头</div>
+</div>
+
+<div id="tip">单文件 · 离线可玩 · 可直接发给朋友</div>
+
+<div id="blocker">
+  <div id="startContent">
+    <h1>方块猎人 · 黄昏要塞</h1>
+    <h2>V O X E L&nbsp; F R O N T I E R</h2>
+    <p>夕阳下的边境要塞，敌人正从四面八方涌来。</p>
+    <p><b>WASD</b> 移动　<b>空格</b> 跳跃　<b>鼠标</b> 视角<br>
+       <b>左键</b> 开枪射击　<b>右键</b> 放置方块　<b>R</b> 装填弹药<br>
+       数字键 <b>1-4</b> 切换方块类型</p>
+    <p>坚持得越久，敌人越猛，见招拆招，守住要塞！</p>
+  </div>
+  <div id="pauseContent" style="display:none;">
+    <h1>已暂停</h1>
+    <h2>P A U S E D</h2>
+    <p>点击下方按钮返回战场</p>
+  </div>
+  <button class="startBtn" id="startBtn">点击开始游戏</button>
+</div>
+
+<div id="gameover">
+  <h1>要塞失守</h1>
+  <div id="finalScore"></div>
+  <button class="restartBtn" id="restartBtn">重新开始</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+"use strict";
+
+/* ================= 音效系统（纯合成，无需音频文件） ================= */
+let audioCtx = null;
+function ensureAudio(){ if(!audioCtx){ try{ audioCtx = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} } }
+function beep(o){
+  if(!audioCtx) return;
+  const t0 = audioCtx.currentTime + (o.delay||0);
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = o.type||"square";
+  osc.frequency.setValueAtTime(o.freqStart, t0);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(o.freqEnd,1), t0+o.duration);
+  gain.gain.setValueAtTime(o.vol||0.15, t0);
+  gain.gain.exponentialRampToValueAtTime(0.0008, t0+o.duration);
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start(t0); osc.stop(t0+o.duration+0.02);
+}
+function noiseBurst(o){
+  if(!audioCtx) return;
+  const dur = o.duration||0.1;
+  const t0 = audioCtx.currentTime + (o.delay||0);
+  const size = Math.floor(audioCtx.sampleRate*dur);
+  const buffer = audioCtx.createBuffer(1,size,audioCtx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for(let i=0;i<size;i++) data[i]=(Math.random()*2-1)*(1-i/size);
+  const src = audioCtx.createBufferSource(); src.buffer = buffer;
+  const filter = audioCtx.createBiquadFilter(); filter.type="lowpass"; filter.frequency.value = o.filterFreq||1800;
+  const gain = audioCtx.createGain();
+  gain.gain.setValueAtTime(o.vol||0.2, t0);
+  gain.gain.exponentialRampToValueAtTime(0.0008, t0+dur);
+  src.connect(filter).connect(gain).connect(audioCtx.destination);
+  src.start(t0);
+}
+const sfx = {
+  shoot(){ noiseBurst({duration:0.08,vol:0.25,filterFreq:2200}); beep({freqStart:190,freqEnd:55,duration:0.07,type:"square",vol:0.12}); },
+  hit(){ beep({freqStart:1300,freqEnd:1700,duration:0.05,type:"sine",vol:0.14}); },
+  kill(){ beep({freqStart:600,freqEnd:110,duration:0.25,type:"sawtooth",vol:0.16}); noiseBurst({duration:0.2,vol:0.14,filterFreq:900}); },
+  jump(){ beep({freqStart:300,freqEnd:520,duration:0.1,type:"sine",vol:0.1}); },
+  reload(){ beep({freqStart:420,freqEnd:420,duration:0.05,type:"square",vol:0.09}); beep({freqStart:560,freqEnd:560,duration:0.06,type:"square",vol:0.09,delay:0.16}); },
+  wave(){ beep({freqStart:220,freqEnd:440,duration:0.4,type:"triangle",vol:0.14}); },
+  hurt(){ noiseBurst({duration:0.15,vol:0.2,filterFreq:600}); },
+  place(){ beep({freqStart:260,freqEnd:180,duration:0.06,type:"triangle",vol:0.09}); },
+  breakBlock(){ noiseBurst({duration:0.08,vol:0.16,filterFreq:1400}); },
+  footstep(){ noiseBurst({duration:0.05,vol:0.06,filterFreq:450}); },
+  empty(){ beep({freqStart:120,freqEnd:80,duration:0.06,type:"square",vol:0.08}); }
+};
+
+/* ================= 场景 / 渲染器 / 光照 ================= */
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.1, 600);
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+scene.fog = new THREE.Fog(0xffb37a, 26, 85);
+
+const hemi = new THREE.HemisphereLight(0xfff0d0, 0x3a2f1a, 0.75);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffd9a0, 1.05);
+sun.position.set(40, 55, -20);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1536,1536);
+sun.shadow.camera.near = 1; sun.shadow.camera.far = 120;
+const D = 26;
+sun.shadow.camera.left=-D; sun.shadow.camera.right=D; sun.shadow.camera.top=D; sun.shadow.camera.bottom=-D;
+sun.shadow.bias = -0.0007;
+scene.add(sun);
+scene.add(sun.target);
+
+/* ================= 天空穹顶 + 太阳光晕 ================= */
+function makeSkyTexture(){
+  const c = document.createElement("canvas"); c.width=2; c.height=256;
+  const ctx = c.getContext("2d");
+  const g = ctx.createLinearGradient(0,0,0,256);
+  g.addColorStop(0.00,"#294a78");
+  g.addColorStop(0.35,"#5f7fae");
+  g.addColorStop(0.62,"#e8946a");
+  g.addColorStop(0.78,"#ffcf94");
+  g.addColorStop(1.00,"#3a2f22");
+  ctx.fillStyle=g; ctx.fillRect(0,0,2,256);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+const sky = new THREE.Mesh(new THREE.SphereGeometry(280,24,16), new THREE.MeshBasicMaterial({map:makeSkyTexture(), side:THREE.BackSide, fog:false}));
+scene.add(sky);
+
+function makeGlowTexture(hex){
+  const c=document.createElement("canvas"); c.width=128; c.height=128;
+  const ctx=c.getContext("2d");
+  const g = ctx.createRadialGradient(64,64,0,64,64,64);
+  g.addColorStop(0, hex+"ff"); g.addColorStop(0.35, hex+"88"); g.addColorStop(1, hex+"00");
+  ctx.fillStyle=g; ctx.fillRect(0,0,128,128);
+  return new THREE.CanvasTexture(c);
+}
+const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({map:makeGlowTexture("#fff2c8"), transparent:true, blending:THREE.AdditiveBlending, depthWrite:false, fog:false}));
+sunSprite.scale.set(70,70,1);
+sunSprite.position.copy(sun.position).normalize().multiplyScalar(260);
+scene.add(sunSprite);
+
+/* ================= 漂浮尘埃粒子（氛围） ================= */
+const DUST_N = 90;
+const dustGeo = new THREE.BufferGeometry();
+const dustPos = new Float32Array(DUST_N*3);
+const dustVel = [];
+for(let i=0;i<DUST_N;i++){
+  dustPos[i*3]=(Math.random()-0.5)*40;
+  dustPos[i*3+1]=Math.random()*10;
+  dustPos[i*3+2]=(Math.random()-0.5)*40;
+  dustVel.push(0.15+Math.random()*0.25);
+}
+dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPos,3));
+const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({size:0.06, color:0xfff0c8, transparent:true, opacity:0.45, depthWrite:false}));
+scene.add(dust);
+
+/* ================= 体素材质生成 ================= */
+function shade(hex, factor){
+  const c = new THREE.Color(hex); c.multiplyScalar(factor); return "#"+c.getHexString();
+}
+function makeVoxelTexture(hex, opts){
+  opts = opts||{};
+  const size = 32;
+  const c = document.createElement("canvas"); c.width=size; c.height=size;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = hex; ctx.fillRect(0,0,size,size);
+  if(opts.pattern==="cracks"){
+    ctx.strokeStyle = "rgba(0,0,0,0.35)"; ctx.lineWidth=1;
+    for(let i=0;i<3;i++){
+      let x=Math.random()*size, y=0; ctx.beginPath(); ctx.moveTo(x,y);
+      for(let s=0;s<5;s++){ x+=(Math.random()-0.5)*10; y+=size/5; ctx.lineTo(x,y); }
+      ctx.stroke();
+    }
+  } else if(opts.pattern==="bark"){
+    ctx.strokeStyle = "rgba(0,0,0,0.3)";
+    for(let x=2;x<size;x+=4){
+      let jx=x+(Math.random()-0.5)*2; ctx.beginPath(); ctx.moveTo(jx,0);
+      for(let y=0;y<size;y+=6){ jx+=(Math.random()-0.5)*2; ctx.lineTo(jx,y); }
+      ctx.stroke();
+    }
+  } else if(opts.pattern==="rings"){
+    ctx.strokeStyle = "rgba(0,0,0,0.28)";
+    for(let r=2;r<size/2;r+=3){ ctx.beginPath(); ctx.arc(size/2,size/2,r,0,Math.PI*2); ctx.stroke(); }
+  }
+  const noise = opts.noise!==undefined ? opts.noise : 0.15;
+  for(let x=0;x<size;x++) for(let y=0;y<size;y++){
+    if(Math.random()<0.3){
+      const d=(Math.random()-0.5)*noise;
+      ctx.fillStyle = d>0 ? `rgba(255,255,255,${Math.abs(d)})` : `rgba(0,0,0,${Math.abs(d)})`;
+      ctx.fillRect(x,y,1,1);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter;
+  return tex;
+}
+function stdMat(tex, rough){ return new THREE.MeshStandardMaterial({map:tex, roughness: rough!==undefined?rough:0.85, metalness:0.05}); }
+
+const BLOCK = {AIR:0, GRASS:1, DIRT:2, STONE:3, WOOD:4};
+const blockBaseColor = {1:"#5fae3c", 2:"#8a5a34", 3:"#8a8a8a", 4:"#a9773f"};
+
+// 注：InstancedMesh 在部分显卡驱动上对"每个面独立材质"支持不稳定，
+// 为保证发给朋友后在各种电脑上都能正常显示，地形方块统一使用单一材质
+// （纹理本身带噪点/裂纹/年轮图案增加细节），装饰物与敌人模型不受此限制。
+const blockMaterials = {
+  1: stdMat(makeVoxelTexture("#5fae3c",{noise:0.2})),
+  2: stdMat(makeVoxelTexture("#8a5a34",{noise:0.18})),
+  3: stdMat(makeVoxelTexture("#8a8a8a",{noise:0.12,pattern:"cracks"})),
+  4: stdMat(makeVoxelTexture("#a9773f",{noise:0.12,pattern:"rings"}))
+};
+
+/* ================= 地形生成 ================= */
+const WORLD_HALF = 15;
+const RESERVE = 260;
+const box = new THREE.BoxGeometry(1,1,1);
+
+const columnHeights = {};
+function colKey(x,z){ return x+","+z; }
+function terrainHeight(x,z){
+  let h = 2 + Math.round(Math.sin(x*0.32)*1.5 + Math.cos(z*0.32)*1.5);
+  return Math.max(1, Math.min(6,h));
+}
+
+const genLists = {1:[],2:[],3:[],4:[]};
+for(let x=-WORLD_HALF;x<WORLD_HALF;x++){
+  for(let z=-WORLD_HALF;z<WORLD_HALF;z++){
+    const h = terrainHeight(x,z);
+    for(let y=0;y<h;y++){
+      let type;
+      if(y===h-1) type=BLOCK.GRASS;
+      else if(y===0 && h>1) type=BLOCK.STONE;
+      else type=BLOCK.DIRT;
+      genLists[type].push([x,y,z]);
+    }
+    columnHeights[colKey(x,z)] = h-1;
+  }
+}
+
+const blocks = {};
+const instMeshes = {};
+const freeSlots = {};
+const dummy = new THREE.Object3D();
+const hiddenMatrix = new THREE.Matrix4().makeScale(0,0,0);
+
+for(const typeStr in genLists){
+  const type = parseInt(typeStr);
+  const list = genLists[type];
+  const count = list.length + RESERVE;
+  const mesh = new THREE.InstancedMesh(box, blockMaterials[type], count);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  let i=0;
+  for(;i<list.length;i++){
+    const [x,y,z] = list[i];
+    dummy.position.set(x+0.5,y+0.5,z+0.5); dummy.scale.set(1,1,1); dummy.updateMatrix();
+    mesh.setMatrixAt(i, dummy.matrix);
+    blocks[x+","+y+","+z] = {type, instanceId:i};
+  }
+  const free=[];
+  for(;i<count;i++){ mesh.setMatrixAt(i, hiddenMatrix); free.push(i); }
+  mesh.instanceMatrix.needsUpdate = true;
+  scene.add(mesh);
+  instMeshes[type]=mesh; freeSlots[type]=free;
+}
+
+function getGroundY(x,z){
+  const h = columnHeights[colKey(Math.floor(x),Math.floor(z))];
+  return h===undefined ? 0 : h+1;
+}
+function placeBlock(x,y,z,type){
+  const key = x+","+y+","+z;
+  if(blocks[key]) return false;
+  const slots = freeSlots[type];
+  if(!slots || !slots.length) return false;
+  const id = slots.pop();
+  const mesh = instMeshes[type];
+  dummy.position.set(x+0.5,y+0.5,z+0.5); dummy.scale.set(1,1,1); dummy.updateMatrix();
+  mesh.setMatrixAt(id, dummy.matrix); mesh.instanceMatrix.needsUpdate = true;
+  blocks[key] = {type, instanceId:id};
+  const ck = colKey(x,z);
+  if(columnHeights[ck]===undefined || y>columnHeights[ck]) columnHeights[ck]=y;
+  return true;
+}
+function removeBlockAt(mesh, instanceId){
+  let foundKey=null;
+  for(const k in blocks){ const b=blocks[k]; if(b.instanceId===instanceId && instMeshes[b.type]===mesh){ foundKey=k; break; } }
+  if(!foundKey) return null;
+  mesh.setMatrixAt(instanceId, hiddenMatrix); mesh.instanceMatrix.needsUpdate = true;
+  const type = blocks[foundKey].type;
+  delete blocks[foundKey];
+  freeSlots[type].push(instanceId);
+  const [x,y,z] = foundKey.split(",").map(Number);
+  const ck = colKey(x,z);
+  if(columnHeights[ck]===y){
+    let ny=y-1; while(ny>=0 && !blocks[x+","+ny+","+z]) ny--;
+    if(ny<0) delete columnHeights[ck]; else columnHeights[ck]=ny;
+  }
+  spawnDebris(new THREE.Vector3(x+0.5,y+0.5,z+0.5), blockBaseColor[type], 10);
+  sfx.breakBlock();
+  return {x,y,z,type};
+}
+
+/* ================= 装饰物：树木 / 岩石 / 远山 ================= */
+const treeTrunkMat = new THREE.MeshStandardMaterial({color:"#5c3d22", roughness:0.9});
+const treeLeafMats = ["#3f7d32","#4d8f3a","#2f6224"].map(c=> new THREE.MeshStandardMaterial({color:c, roughness:0.85}));
+const rockMat = new THREE.MeshStandardMaterial({color:"#8f8a80", roughness:0.9});
+
+function addTree(x,z){
+  const h = columnHeights[colKey(x,z)];
+  if(h===undefined) return;
+  const baseY = h+1;
+  const trunkH = 1.6+Math.random()*0.7;
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.16,trunkH,6), treeTrunkMat);
+  trunk.position.set(x+0.5, baseY+trunkH/2, z+0.5);
+  trunk.castShadow=true; scene.add(trunk);
+  for(let i=0;i<3;i++){
+    const r=0.95-i*0.24, hh=0.95-i*0.16;
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(r,hh,7), treeLeafMats[i%treeLeafMats.length]);
+    cone.position.set(x+0.5, baseY+trunkH+i*0.5, z+0.5);
+    cone.castShadow=true; scene.add(cone);
+  }
+}
+function addRock(x,z){
+  const h = columnHeights[colKey(x,z)];
+  if(h===undefined) return;
+  const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(0.35+Math.random()*0.3,0), rockMat);
+  rock.position.set(x+0.5, h+1+0.15, z+0.5);
+  rock.rotation.set(Math.random()*Math.PI, Math.random()*Math.PI, 0);
+  rock.castShadow=true; scene.add(rock);
+}
+let placedCount=0;
+while(placedCount<55){
+  const x = Math.floor((Math.random()-0.5)*WORLD_HALF*2);
+  const z = Math.floor((Math.random()-0.5)*WORLD_HALF*2);
+  if(Math.hypot(x,z-6)<5) continue;
+  if(Math.random()<0.55) addTree(x,z); else addRock(x,z);
+  placedCount++;
+}
+const mountainMat = new THREE.MeshBasicMaterial({color:"#54628a", fog:true});
+for(let i=0;i<12;i++){
+  const ang = (i/12)*Math.PI*2 + Math.random()*0.3;
+  const r = 65+Math.random()*35;
+  const hgt = 26+Math.random()*26;
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(12+Math.random()*10, hgt, 6), mountainMat);
+  cone.position.set(Math.cos(ang)*r, hgt/2-6, Math.sin(ang)*r);
+  scene.add(cone);
+}
+
+/* ================= 通用粒子（碎块 / 弹壳） ================= */
+const debrisList = [];
+const debrisGeo = new THREE.BoxGeometry(0.12,0.12,0.12);
+function spawnDebris(pos, hex, count){
+  const mat = new THREE.MeshBasicMaterial({color:hex});
+  for(let i=0;i<count;i++){
+    const m = new THREE.Mesh(debrisGeo, mat);
+    m.position.copy(pos).add(new THREE.Vector3((Math.random()-0.5)*0.4,(Math.random()-0.5)*0.4,(Math.random()-0.5)*0.4));
+    scene.add(m);
+    debrisList.push({mesh:m, vel:new THREE.Vector3((Math.random()-0.5)*5, Math.random()*4+2, (Math.random()-0.5)*5), life:0.4+Math.random()*0.35});
+  }
+}
+function updateDebris(dt){
+  for(let i=debrisList.length-1;i>=0;i--){
+    const p = debrisList[i];
+    p.life-=dt; p.vel.y-=10*dt;
+    p.mesh.position.addScaledVector(p.vel, dt);
+    p.mesh.rotation.x+=dt*6; p.mesh.rotation.y+=dt*6;
+    if(p.life<=0){ scene.remove(p.mesh); debrisList.splice(i,1); }
+  }
+}
+
+/* ================= 玩家 ================= */
+const player = {
+  x:0, y:getGroundY(0,6)+1.7, z:6, yaw:0, pitch:0, velY:0, grounded:true,
+  health:100, maxHealth:100, alive:true,
+  ammo:24, maxAmmo:24, reloading:false, reloadTimer:0, reloadTime:1.3
+};
+let footstepTimer=0;
+
+const keys = {};
+document.addEventListener("keydown", e=>{
+  keys[e.code]=true;
+  if(e.code>="Digit1" && e.code<="Digit4") selectSlot(parseInt(e.code.slice(-1)));
+  if(e.code==="KeyR" && !player.reloading && player.ammo<player.maxAmmo && player.alive) startReload();
+});
+document.addEventListener("keyup", e=> keys[e.code]=false);
+
+let selectedType = BLOCK.GRASS;
+function selectSlot(n){
+  const map = {1:BLOCK.GRASS,2:BLOCK.DIRT,3:BLOCK.STONE,4:BLOCK.WOOD};
+  selectedType = map[n];
+  document.querySelectorAll(".slot").forEach(s=> s.classList.toggle("active", s.dataset.slot==n));
+}
+document.querySelectorAll(".slot").forEach(s=> s.addEventListener("click", ()=> selectSlot(parseInt(s.dataset.slot))));
+
+function startReload(){
+  player.reloading = true; player.reloadTimer = player.reloadTime;
+  document.getElementById("reloadTag").style.opacity = 1;
+  sfx.reload();
+}
+function updateReload(dt){
+  if(!player.reloading) return;
+  player.reloadTimer -= dt;
+  if(player.reloadTimer<=0){
+    player.ammo = player.maxAmmo; player.reloading=false;
+    document.getElementById("reloadTag").style.opacity = 0;
+    updateAmmoUI();
+  }
+}
+function updateAmmoUI(){
+  document.getElementById("ammoNum").textContent = player.ammo+" / "+player.maxAmmo;
+  document.getElementById("ammoBar").style.width = (player.ammo/player.maxAmmo*100)+"%";
+}
+function updateHealthUI(){
+  const pct = Math.max(0, player.health);
+  document.getElementById("healthBar").style.width = pct+"%";
+  document.getElementById("healthNum").textContent = Math.max(0, Math.round(player.health));
+}
+
+/* ================= 指针锁定 / 暂停 ================= */
+const dom = renderer.domElement;
+let locked=false, hasStarted=false;
+function tryLock(){ ensureAudio(); dom.requestPointerLock(); }
+document.getElementById("startBtn").addEventListener("click", tryLock);
+document.addEventListener("pointerlockchange", ()=>{
+  locked = document.pointerLockElement===dom;
+  if(locked){
+    hasStarted = true;
+    document.getElementById("blocker").style.display="none";
+  } else if(player.alive){
+    document.getElementById("startContent").style.display = hasStarted? "none":"flex";
+    document.getElementById("pauseContent").style.display = hasStarted? "flex":"none";
+    document.getElementById("blocker").style.display="flex";
+  }
+});
+document.addEventListener("mousemove", e=>{
+  if(!locked) return;
+  player.yaw -= e.movementX*0.0021;
+  player.pitch -= e.movementY*0.0021;
+  player.pitch = Math.max(-Math.PI/2+0.05, Math.min(Math.PI/2-0.05, player.pitch));
+});
+
+/* ================= 武器视图模型 ================= */
+const gunGroup = new THREE.Group();
+const metalMat = new THREE.MeshStandardMaterial({color:0x2a2a2e, roughness:0.35, metalness:0.75});
+const gripMat = new THREE.MeshStandardMaterial({color:0x3d2e1c, roughness:0.7, metalness:0.1});
+const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.09,0.09,0.5), metalMat);
+barrel.position.set(0.24,-0.22,-0.5); gunGroup.add(barrel);
+const body = new THREE.Mesh(new THREE.BoxGeometry(0.13,0.15,0.28), metalMat);
+body.position.set(0.24,-0.24,-0.24); gunGroup.add(body);
+const grip = new THREE.Mesh(new THREE.BoxGeometry(0.08,0.2,0.09), gripMat);
+grip.position.set(0.24,-0.4,-0.14); grip.rotation.x=0.25; gunGroup.add(grip);
+const mag = new THREE.Mesh(new THREE.BoxGeometry(0.06,0.16,0.08), metalMat);
+mag.position.set(0.24,-0.35,-0.28); gunGroup.add(mag);
+const sight = new THREE.Mesh(new THREE.BoxGeometry(0.03,0.05,0.05), metalMat);
+sight.position.set(0.24,-0.15,-0.35); gunGroup.add(sight);
+const muzzleFlash = new THREE.Sprite(new THREE.SpriteMaterial({map:makeGlowTexture("#ffdca0"), transparent:true, blending:THREE.AdditiveBlending, depthWrite:false}));
+muzzleFlash.position.set(0.24,-0.22,-0.78); muzzleFlash.scale.set(0,0,1);
+gunGroup.add(muzzleFlash);
+camera.add(gunGroup);
+scene.add(camera);
+let gunRecoil=0, walkTimer=0, idleTimer=0;
+
+/* ================= 射击 / 放置 ================= */
+const raycaster = new THREE.Raycaster();
+const meshList = ()=> Object.values(instMeshes);
+const enemyMeshList = ()=> enemies.map(e=>e.mesh);
+
+function shoot(){
+  if(!player.alive) return;
+  if(player.reloading) return;
+  if(player.ammo<=0){ sfx.empty(); return; }
+  player.ammo--; updateAmmoUI();
+  gunRecoil = 1;
+  muzzleFlash.scale.set(1.6,1.6,1);
+  sfx.shoot();
+  spawnDebris(camera.position.clone().add(new THREE.Vector3(0.2,-0.3,-0.1).applyQuaternion(camera.quaternion)), "#e0c060", 2);
+
+  raycaster.setFromCamera({x:0,y:0}, camera);
+  const enemyHits = raycaster.intersectObjects(enemyMeshList(), true);
+  const blockHits = raycaster.intersectObjects(meshList());
+
+  let target = null;
+  if(enemyHits.length && (!blockHits.length || enemyHits[0].distance < blockHits[0].distance)){
+    target = {type:"enemy", hit:enemyHits[0]};
+  } else if(blockHits.length && blockHits[0].distance < 45){
+    target = {type:"block", hit:blockHits[0]};
+  }
+
+  drawTracer(target ? target.hit.point : raycaster.ray.at(40,new THREE.Vector3()));
+
+  if(!target) return;
+  if(target.type==="enemy"){
+    const enemy = target.hit.object.userData.enemyRef;
+    if(enemy){
+      showHitMarker();
+      damageEnemy(enemy, 26, target.hit.point);
+    }
+  } else {
+    removeBlockAt(target.hit.object, target.hit.instanceId);
+  }
+}
+function placeAt(){
+  if(!player.alive) return;
+  raycaster.setFromCamera({x:0,y:0}, camera);
+  const hits = raycaster.intersectObjects(meshList());
+  if(!hits.length || hits[0].distance>7) return;
+  const hit = hits[0];
+  const n = hit.face.normal.clone();
+  const p = hit.point.clone().add(n.multiplyScalar(0.5));
+  const bx=Math.floor(p.x), by=Math.floor(p.y), bz=Math.floor(p.z);
+  if(bx===Math.floor(player.x) && bz===Math.floor(player.z) && (by===Math.floor(player.y-1)||by===Math.floor(player.y))) return;
+  if(placeBlock(bx,by,bz,selectedType)) sfx.place();
+}
+dom.addEventListener("mousedown", e=>{
+  if(!locked) return;
+  if(e.button===0) shoot();
+  if(e.button===2) placeAt();
+});
+dom.addEventListener("contextmenu", e=> e.preventDefault());
+
+const tracers = [];
+function drawTracer(to){
+  const from = camera.position.clone().add(new THREE.Vector3(0.22,-0.25,-0.6).applyQuaternion(camera.quaternion));
+  const geo = new THREE.BufferGeometry().setFromPoints([from, to.clone()]);
+  const mat = new THREE.LineBasicMaterial({color:0xfff2c0, transparent:true, opacity:0.9});
+  const line = new THREE.Line(geo, mat);
+  scene.add(line);
+  tracers.push({line, life:0.06});
+}
+function updateTracers(dt){
+  for(let i=tracers.length-1;i>=0;i--){
+    const t=tracers[i]; t.life-=dt; t.line.material.opacity=Math.max(0,t.life/0.06);
+    if(t.life<=0){ scene.remove(t.line); tracers.splice(i,1); }
+  }
+}
+
+/* ================= 命中反馈：准星 / 浮动文字 ================= */
+function showHitMarker(){
+  const hm = document.getElementById("hitMarker");
+  hm.style.opacity=1; hm.style.transform="translate(-50%,-50%) scale(1.3)";
+  clearTimeout(hm._t);
+  hm._t = setTimeout(()=>{ hm.style.opacity=0; hm.style.transform="translate(-50%,-50%) scale(1)"; }, 110);
+}
+function spawnFloatText(worldPos, text, color){
+  const v = worldPos.clone().project(camera);
+  if(v.z>1) return;
+  const x = (v.x*0.5+0.5)*innerWidth, y=(-v.y*0.5+0.5)*innerHeight;
+  const el = document.createElement("div");
+  el.className="floatText"; el.textContent=text;
+  el.style.left=x+"px"; el.style.top=y+"px"; el.style.color=color;
+  document.getElementById("floatingText").appendChild(el);
+  requestAnimationFrame(()=>{ el.style.transform="translate(-50%,-56px)"; el.style.opacity="0"; });
+  setTimeout(()=> el.remove(), 820);
+}
+
+/* ================= 敌人 ================= */
+const ENEMY_TYPES = {
+  NORMAL:  {color:"#d94f30", hp:60,  speed:1.8, scale:{x:0.7, y:1.5, z:0.7}, score:10},
+  CRAWLER: {color:"#8a4fd9", hp:35,  speed:3.1, scale:{x:0.55,y:0.95,z:0.55}, score:15},
+  TANK:    {color:"#5c2a1a", hp:220, speed:0.9, scale:{x:1.4, y:2.1, z:1.4}, score:35}
+};
+function createEnemyModel(type){
+  const group = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({color:type.color, roughness:0.6, metalness:0.1});
+  const eyeMat = new THREE.MeshBasicMaterial({color:0xfff4c8});
+  const s = type.scale;
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(s.x, s.y*0.55, s.z*0.7), bodyMat);
+  torso.position.y = s.y*0.55/2 + s.y*0.35; torso.castShadow=true;
+  const head = new THREE.Mesh(new THREE.BoxGeometry(s.x*0.62,s.x*0.62,s.x*0.62), bodyMat);
+  head.position.y = torso.position.y + s.y*0.55/2 + s.x*0.31; head.castShadow=true;
+  const eyeGeo = new THREE.BoxGeometry(s.x*0.13,s.x*0.13,0.02);
+  const eyeL = new THREE.Mesh(eyeGeo,eyeMat); eyeL.position.set(-s.x*0.16, head.position.y, s.x*0.32);
+  const eyeR = eyeL.clone(); eyeR.position.x = s.x*0.16;
+  const legGeo = new THREE.BoxGeometry(s.x*0.3, s.y*0.42, s.z*0.3);
+  const legL = new THREE.Mesh(legGeo, bodyMat); legL.position.set(-s.x*0.22, s.y*0.21, 0); legL.castShadow=true;
+  const legR = legL.clone(); legR.position.x = s.x*0.22;
+  group.add(torso, head, eyeL, eyeR, legL, legR);
+  group.userData.legs = [legL, legR];
+  group.userData.bodyMat = bodyMat;
+  return group;
+}
+const enemies = [];
+let score = 0, spawnTimer = 0, spawnInterval = 3.0, wave = 1, waveTimer = 0, waveDuration = 42, bannerShown=false;
+
+function spawnEnemy(){
+  const angle = Math.random()*Math.PI*2;
+  const dist = 18 + Math.random()*6;
+  const ex = player.x + Math.cos(angle)*dist;
+  const ez = player.z + Math.sin(angle)*dist;
+  const ey = getGroundY(ex,ez);
+  let type = ENEMY_TYPES.NORMAL;
+  const r = Math.random();
+  if(wave>=2 && r>0.68) type = ENEMY_TYPES.CRAWLER;
+  if(wave>=4 && r<0.18) type = ENEMY_TYPES.TANK;
+  const mult = 1+(wave-1)*0.16;
+  const model = createEnemyModel(type);
+  model.position.set(ex, ey, ez);
+  scene.add(model);
+  const enemy = {mesh:model, hp:type.hp*mult, maxHp:type.hp*mult, speed:type.speed*(1+(wave-1)*0.05), type, phase:Math.random()*10};
+  model.traverse(o=>{ if(o.isMesh) o.userData.enemyRef = enemy; });
+  enemies.push(enemy);
+}
+function damageEnemy(enemy, dmg, hitPoint){
+  enemy.hp -= dmg;
+  sfx.hit();
+  spawnFloatText(hitPoint||enemy.mesh.position, "-"+dmg, "#ffd76b");
+  const mat = enemy.mesh.userData.bodyMat;
+  mat.emissive = new THREE.Color(0xffffff); mat.emissiveIntensity=0.8;
+  setTimeout(()=>{ if(mat) mat.emissiveIntensity=0; }, 70);
+  if(enemy.hp<=0){
+    spawnDebris(enemy.mesh.position, enemy.type.color, 16);
+    scene.remove(enemy.mesh);
+    const idx = enemies.indexOf(enemy); if(idx>-1) enemies.splice(idx,1);
+    score += enemy.type.score;
+    spawnFloatText(enemy.mesh.position, "+"+enemy.type.score, "#8fe38f");
+    document.getElementById("score").textContent = "击杀 "+score;
+    sfx.kill();
+  }
+}
+function hitPlayer(dmg){
+  if(!player.alive) return;
+  player.health -= dmg;
+  const flash = document.getElementById("hitFlash");
+  flash.style.opacity=1; setTimeout(()=> flash.style.opacity=0, 140);
+  updateHealthUI();
+  if(player.health<=0){ player.alive=false; endGame(); }
+}
+function endGame(){
+  document.exitPointerLock();
+  document.getElementById("blocker").style.display="none";
+  document.getElementById("gameover").style.display="flex";
+  document.getElementById("finalScore").textContent = "最终得分：" + score + "　·　坚持到第 " + wave + " 波";
+}
+document.getElementById("restartBtn").addEventListener("click", ()=> location.reload());
+
+function showWaveBanner(n){
+  const el = document.getElementById("waveBanner");
+  el.innerHTML = "第 " + n + " 波<span>敌人来袭</span>";
+  el.classList.add("show");
+  sfx.wave();
+  clearTimeout(el._t);
+  el._t = setTimeout(()=> el.classList.remove("show"), 2200);
+}
+
+/* ================= 小地图 ================= */
+const miniCtx = document.getElementById("minimap").getContext("2d");
+function drawMinimap(){
+  miniCtx.clearRect(0,0,130,130);
+  miniCtx.fillStyle="rgba(20,14,8,0.35)"; miniCtx.beginPath(); miniCtx.arc(65,65,64,0,Math.PI*2); miniCtx.fill();
+  const scale = 130/70;
+  miniCtx.save(); miniCtx.translate(65,65); miniCtx.rotate(-player.yaw);
+  miniCtx.fillStyle = "#ff5b3b";
+  enemies.forEach(e=>{
+    const dx=(e.mesh.position.x-player.x)*scale, dz=(e.mesh.position.z-player.z)*scale;
+    if(Math.hypot(dx,dz)<62){ miniCtx.beginPath(); miniCtx.arc(dx,dz,3,0,Math.PI*2); miniCtx.fill(); }
+  });
+  miniCtx.restore();
+  miniCtx.fillStyle="#ffd76b";
+  miniCtx.beginPath(); miniCtx.moveTo(65,57); miniCtx.lineTo(59,75); miniCtx.lineTo(71,75); miniCtx.closePath(); miniCtx.fill();
+}
+
+/* ================= 主循环 ================= */
+const clock = new THREE.Clock();
+const SPEED=5.4, JUMP_V=6.4, GRAVITY=17;
+
+function updatePlayer(dt){
+  const forward = new THREE.Vector3(Math.sin(player.yaw),0,Math.cos(player.yaw)).multiplyScalar(-1);
+  const right = new THREE.Vector3(Math.sin(player.yaw+Math.PI/2),0,Math.cos(player.yaw+Math.PI/2)).multiplyScalar(-1);
+  let mx=0,mz=0;
+  if(keys["KeyW"]){mx+=forward.x;mz+=forward.z;}
+  if(keys["KeyS"]){mx-=forward.x;mz-=forward.z;}
+  if(keys["KeyA"]){mx-=right.x;mz-=right.z;}
+  if(keys["KeyD"]){mx+=right.x;mz+=right.z;}
+  const len = Math.hypot(mx,mz);
+  const moving = len>0.01;
+  if(moving){ mx/=len; mz/=len; }
+  player.x += mx*SPEED*dt; player.z += mz*SPEED*dt;
+
+  if(keys["Space"] && player.grounded){ player.velY=JUMP_V; player.grounded=false; sfx.jump(); }
+  player.velY -= GRAVITY*dt; player.y += player.velY*dt;
+  const groundY = getGroundY(player.x,player.z)+1.7;
+  if(player.y<=groundY){ player.y=groundY; player.velY=0; player.grounded=true; }
+
+  camera.position.set(player.x,player.y,player.z);
+  camera.rotation.order="YXZ";
+  camera.rotation.y=player.yaw; camera.rotation.x=player.pitch;
+
+  if(moving && player.grounded){
+    walkTimer += dt*10;
+    gunGroup.position.x = Math.sin(walkTimer*0.5)*0.02;
+    gunGroup.position.y = Math.abs(Math.cos(walkTimer))*0.015;
+    footstepTimer -= dt;
+    if(footstepTimer<=0){ sfx.footstep(); footstepTimer=0.32; }
+  } else {
+    idleTimer += dt*2;
+    gunGroup.position.x += (0-gunGroup.position.x)*dt*5;
+    gunGroup.position.y = -Math.sin(idleTimer)*0.005;
+    footstepTimer = 0;
+  }
+}
+function updateEnemies(dt){
+  for(const e of enemies){
+    const dx=player.x-e.mesh.position.x, dz=player.z-e.mesh.position.z;
+    const d=Math.hypot(dx,dz);
+    if(d>0.1){ e.mesh.position.x += (dx/d)*e.speed*dt; e.mesh.position.z += (dz/d)*e.speed*dt; }
+    const gy=getGroundY(e.mesh.position.x,e.mesh.position.z);
+    e.mesh.position.y += (gy - e.mesh.position.y)*Math.min(1,dt*6);
+    e.mesh.lookAt(player.x, e.mesh.position.y, player.z);
+    e.phase += dt*8*e.speed;
+    const legs = e.mesh.userData.legs;
+    if(legs){ legs[0].rotation.x=Math.sin(e.phase)*0.6; legs[1].rotation.x=-Math.sin(e.phase)*0.6; }
+    if(d < (e.type.scale.x/2+0.6)){ hitPlayer((e.type===ENEMY_TYPES.TANK?32:18)*dt); }
+  }
+}
+function updateSpawning(dt){
+  if(!bannerShown){ bannerShown=true; showWaveBanner(wave); }
+  waveTimer += dt;
+  if(waveTimer>=waveDuration){ waveTimer=0; wave++; showWaveBanner(wave); spawnInterval=Math.max(0.65,spawnInterval-0.28); }
+  spawnTimer += dt;
+  if(spawnTimer>=spawnInterval){ spawnTimer=0; if(enemies.length<22) spawnEnemy(); }
+  document.getElementById("waveTag").textContent = "第 "+wave+" 波 · 敌人 "+enemies.length;
+}
+function updateGun(dt){
+  gunRecoil = Math.max(0, gunRecoil-dt*7);
+  gunGroup.position.z = gunRecoil*0.14;
+  if(muzzleFlash.scale.x>0){ muzzleFlash.scale.x=Math.max(0,muzzleFlash.scale.x-dt*14); muzzleFlash.scale.y=muzzleFlash.scale.x; }
+}
+function updateDust(dt){
+  const arr = dust.geometry.attributes.position.array;
+  for(let i=0;i<DUST_N;i++){
+    arr[i*3+1] += dustVel[i]*dt;
+    if(arr[i*3+1] - player.y > 9){ arr[i*3+1] = player.y - 1; arr[i*3]=player.x+(Math.random()-0.5)*40; arr[i*3+2]=player.z+(Math.random()-0.5)*40; }
+  }
+  dust.geometry.attributes.position.needsUpdate = true;
+}
+
+function animate(){
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, clock.getDelta());
+  if(locked && player.alive){
+    updatePlayer(dt); updateEnemies(dt); updateSpawning(dt); updateReload(dt);
+  }
+  updateGun(dt); updateTracers(dt); updateDebris(dt); updateDust(dt); drawMinimap();
+  sunSprite.position.copy(sun.position).normalize().multiplyScalar(260);
+  sun.target.position.set(player.x, 0, player.z);
+  renderer.render(scene, camera);
+}
+updateHealthUI(); updateAmmoUI();
+animate();
+
+window.addEventListener("resize", ()=>{
+  camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+})();
+</script>
+</body>
+</html>
